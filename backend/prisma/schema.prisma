@@ -1,0 +1,174 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TECHNICIAN
+  REQUESTER
+  MANAGER
+}
+
+enum TicketStatus {
+  OPEN
+  TRIAGE
+  IN_PROGRESS
+  WAITING_USER
+  WAITING_THIRD_PARTY
+  WAITING_APPROVAL
+  RESOLVED
+  CLOSED
+  CANCELED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TicketType {
+  INCIDENT
+  REQUEST
+  PROBLEM
+  CHANGE
+  QUESTION
+}
+
+enum Environment {
+  PRODUCTION
+  HOMOLOGATION
+  DEVELOPMENT
+  QA
+}
+
+enum Origin {
+  PORTAL
+  EMAIL
+  GITLAB
+  ZABBIX
+  GRAFANA
+  PROMETHEUS
+  MANUAL
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(REQUESTER)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+
+  requestedTickets Ticket[]        @relation("TicketRequester")
+  assignedTickets  Ticket[]        @relation("TicketAssignee")
+  comments         TicketComment[]
+  auditLogs        AuditLog[]
+}
+
+model Department {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+
+  users      User[]
+  categories Category[]
+  tickets    Ticket[]
+}
+
+model Category {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+  tickets      Ticket[]
+
+  @@unique([name, departmentId])
+}
+
+model Ticket {
+  id          String       @id @default(uuid())
+  number      Int          @unique @default(autoincrement())
+  title       String
+  description String
+  status      TicketStatus @default(OPEN)
+  priority    Priority     @default(MEDIUM)
+  type        TicketType   @default(REQUEST)
+  environment Environment?
+  affectedSystem String?
+  origin      Origin       @default(PORTAL)
+
+  slaResponseDueAt   DateTime?
+  slaResolutionDueAt DateTime?
+  firstResponseAt    DateTime?
+  resolvedAt         DateTime?
+  closedAt           DateTime?
+
+  requesterId  String
+  requester    User @relation("TicketRequester", fields: [requesterId], references: [id])
+
+  assigneeId String?
+  assignee   User? @relation("TicketAssignee", fields: [assigneeId], references: [id])
+
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id])
+
+  comments TicketComment[]
+  auditLogs AuditLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model TicketComment {
+  id         String   @id @default(uuid())
+  body       String
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  ticketId String
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User @relation(fields: [userId], references: [id])
+}
+
+model SlaRule {
+  id                    String   @id @default(uuid())
+  priority              Priority @unique
+  responseTimeMinutes   Int
+  resolutionTimeMinutes Int
+  active                Boolean  @default(true)
+  createdAt             DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  action    String
+  oldValue  String?
+  newValue  String?
+  createdAt DateTime @default(now())
+
+  ticketId String?
+  ticket   Ticket? @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  userId String?
+  user   User? @relation(fields: [userId], references: [id])
+}
